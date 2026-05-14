@@ -53,15 +53,15 @@ export default function ComparePage() {
           }
         }
       }
-      list.push({ label: `Combined (${picked.map((p) => p.name).join(" + ")})`, agg: aggregate(unionRows, bookGwp) });
+      list.push({ id: "combined", label: `Combined (${picked.map((p) => p.name).join(" + ")})`, agg: aggregate(unionRows, bookGwp) });
     } else {
       for (const p of picked) {
-        list.push({ label: p.name, agg: aggregate(filterCohorts(cohorts, p.filters), bookGwp) });
+        list.push({ id: `p_${p.id}`, label: p.name, agg: aggregate(filterCohorts(cohorts, p.filters), bookGwp) });
       }
     }
 
     if (includeBook) {
-      list.push({ label: "Entire ICICI Lombard book", agg: aggregate(cohorts, bookGwp) });
+      list.push({ id: "book", label: "Entire ICICI Lombard book", agg: aggregate(cohorts, bookGwp) });
     }
 
     return list;
@@ -69,9 +69,9 @@ export default function ComparePage() {
 
   const chartData = useMemo(() => {
     const rows = [
-      { metric: "OR", ...Object.fromEntries(targets.map((t) => [t.label, +(t.agg.or || 0).toFixed(2)])) },
-      { metric: "SLR", ...Object.fromEntries(targets.map((t) => [t.label, +(t.agg.slr || 0).toFixed(2)])) },
-      { metric: "COA", ...Object.fromEntries(targets.map((t) => [t.label, +(t.agg.coa || 0).toFixed(2)])) },
+      { metric: "OR", ...Object.fromEntries(targets.map((t) => [t.id, +(t.agg.or || 0).toFixed(2)])) },
+      { metric: "SLR", ...Object.fromEntries(targets.map((t) => [t.id, +(t.agg.slr || 0).toFixed(2)])) },
+      { metric: "COA", ...Object.fromEntries(targets.map((t) => [t.id, +(t.agg.coa || 0).toFixed(2)])) },
     ];
     return rows;
   }, [targets]);
@@ -154,7 +154,13 @@ export default function ComparePage() {
                   />
                   <Legend wrapperStyle={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 10 }} />
                   {targets.map((t, i) => (
-                    <Bar key={t.label} dataKey={t.label} fill={colors[i % colors.length]} />
+                    <Bar 
+                      key={t.id} 
+                      dataKey={t.id} 
+                      name={t.label}
+                      fill={colors[i % colors.length]} 
+                      label={{ position: "top", fill: "#57534e", fontSize: 10, fontFamily: "ui-monospace, Menlo, monospace", formatter: (v) => v + "%" }}
+                    />
                   ))}
                 </BarChart>
               </ResponsiveContainer>

@@ -14,7 +14,6 @@ const METRIC_ROWS = [
   { key: "slr", label: "SLR", fmt: fmtPct },
   { key: "coa", label: "COA", fmt: fmtPct },
   { key: "or", label: "OR", fmt: fmtPct, bold: true },
-  { key: "odYield", label: "OD Yield", fmt: (v) => (v == null ? "—" : v.toFixed(2)) },
 ];
 
 export default function MetricsTable({ title, agg, compare, highlight }) {
