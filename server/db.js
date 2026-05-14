@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { DatabaseSync as Database } from "node:sqlite";
 import bcrypt from "bcryptjs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,8 +10,8 @@ if (!existsSync(DB_DIR)) mkdirSync(DB_DIR, { recursive: true });
 const DB_PATH = resolve(DB_DIR, "app.db");
 
 export const db = new Database(DB_PATH);
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
+db.exec("PRAGMA journal_mode = WAL;");
+db.exec("PRAGMA foreign_keys = ON;");
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (

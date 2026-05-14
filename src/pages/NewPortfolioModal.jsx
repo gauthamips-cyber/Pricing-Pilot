@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { loadDimensions } from "../data/cohorts.js";
-import { emptyFilters, FILTER_KEYS } from "../data/pricing.js";
+import { emptyFilters } from "../data/pricing.js";
 import MultiSelect from "../components/MultiSelect.jsx";
 
 const FIELDS = [
