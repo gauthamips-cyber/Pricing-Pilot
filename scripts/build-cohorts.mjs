@@ -56,7 +56,8 @@ const HEADER_MAP = {
 const STRING_KEYS = new Set(["vertical", "structure", "location", "oem", "model", "fuel", "type"]);
 
 console.log(`[build-cohorts] reading ${XLSX_PATH}`);
-const wb = XLSX.readFile(XLSX_PATH);
+const buf = readFileSync(XLSX_PATH);
+const wb = XLSX.read(buf, { type: "buffer" });
 const sheet = wb.Sheets[wb.SheetNames[0]];
 const rows = XLSX.utils.sheet_to_json(sheet, { defval: null });
 console.log(`[build-cohorts] ${rows.length} raw rows`);
