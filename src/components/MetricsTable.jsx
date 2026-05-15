@@ -3,7 +3,6 @@ import { fmtPct, fmtCr, fmtNum } from "../data/pricing.js";
 
 const METRIC_ROWS = [
   { key: "wp", label: "WP", fmt: fmtNum },
-  { key: "wpMix", label: "WP Mix", fmt: fmtPct },
   { key: "gwpCrs", label: "GWP (Crs)", fmt: fmtCr },
   { key: "gwpMix", label: "GWP Mix", fmt: fmtPct },
   { key: "odGwpCrs", label: "OD GWP (Crs)", fmt: fmtCr },

@@ -22,15 +22,25 @@ function hydrate(r) {
        WHERE rc.request_id = ? ORDER BY rc.created_at`
     )
     .all(r.id);
+  const rawOverrides = r.proposed_overrides_json ? JSON.parse(r.proposed_overrides_json) : null;
+  const rawFilters = JSON.parse(r.filters_json || "{}");
+  let rows = rawOverrides?.rows;
+  if (!rows && rawOverrides && rawOverrides.discount !== undefined) {
+    rows = [{ id: "legacy", filters: rawFilters, discount: rawOverrides.discount, addOns: rawOverrides.addOns }];
+  }
+
   return {
     id: r.id,
     fromUser,
     assignee,
     portfolio,
-    filters: JSON.parse(r.filters_json),
+    filters: rawFilters,
+    rows: rows || null,
     expectedDiscount: r.expected_discount,
     reason: r.reason,
     status: r.status,
+    type: r.type,
+    proposedOverrides: rawOverrides,
     createdAt: r.created_at,
     comments,
   };
@@ -73,13 +83,17 @@ router.get("/:id", (req, res) => {
 });
 
 router.post("/", (req, res) => {
-  const { assigneeId, portfolioId, filters, expectedDiscount, reason } = req.body || {};
-  if (!assigneeId || !reason || !filters) return res.status(400).json({ error: "assigneeId, filters, reason required" });
+  const { assigneeId, portfolioId, rows, filters, expectedDiscount, reason, type, proposedOverrides } = req.body || {};
+  if (!assigneeId || !reason || (!rows && !filters)) return res.status(400).json({ error: "assigneeId, filters/rows, reason required" });
+  const t = type || 'price-change';
+  
+  const overridesToSave = rows ? { rows } : proposedOverrides;
+  
   const info = db
     .prepare(
-      "INSERT INTO requests (from_user_id, assignee_id, portfolio_id, filters_json, expected_discount, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?)"
+      "INSERT INTO requests (from_user_id, assignee_id, portfolio_id, filters_json, expected_discount, reason, status, type, proposed_overrides_json, created_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)"
     )
-    .run(req.user.id, assigneeId, portfolioId || null, JSON.stringify(filters), expectedDiscount ?? null, reason, Date.now());
+    .run(req.user.id, assigneeId, portfolioId || null, JSON.stringify(filters || {}), expectedDiscount ?? null, reason, t, overridesToSave ? JSON.stringify(overridesToSave) : null, Date.now());
   res.json({ id: info.lastInsertRowid });
 });
 
@@ -110,6 +124,22 @@ router.post("/:id/comments", (req, res) => {
   db.prepare(
     "INSERT INTO request_comments (request_id, user_id, body, created_at) VALUES (?, ?, ?, ?)"
   ).run(id, req.user.id, body, Date.now());
+  res.json({ ok: true });
+});
+
+router.post("/:id/approve", (req, res) => {
+  const id = +req.params.id;
+  const r = db.prepare("SELECT * FROM requests WHERE id = ?").get(id);
+  if (!r) return res.status(404).json({ error: "not found" });
+  const allowed = req.user.role === "admin" || r.assignee_id === req.user.id;
+  if (!allowed) return res.status(403).json({ error: "forbidden" });
+  
+  if (r.type === "portfolio-approval" && r.portfolio_id && r.proposed_overrides_json) {
+    db.prepare("UPDATE portfolios SET overrides_json = ?, updated_at = ? WHERE id = ?")
+      .run(r.proposed_overrides_json, Date.now(), r.portfolio_id);
+  }
+  
+  db.prepare("UPDATE requests SET status = 'resolved' WHERE id = ?").run(id);
   res.json({ ok: true });
 });
 

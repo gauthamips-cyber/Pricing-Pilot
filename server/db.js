@@ -13,6 +13,14 @@ export const db = new Database(DB_PATH);
 db.exec("PRAGMA journal_mode = WAL;");
 db.exec("PRAGMA foreign_keys = ON;");
 
+try {
+  db.exec("ALTER TABLE requests ADD COLUMN type TEXT NOT NULL DEFAULT 'price-change';");
+} catch(e) {}
+
+try {
+  db.exec("ALTER TABLE requests ADD COLUMN proposed_overrides_json TEXT;");
+} catch(e) {}
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

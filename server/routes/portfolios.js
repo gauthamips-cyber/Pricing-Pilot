@@ -13,6 +13,12 @@ function canSeePortfolio(userId, role, portfolio) {
     .prepare("SELECT access FROM portfolio_shares WHERE portfolio_id = ? AND user_id = ?")
     .get(portfolio.id, userId);
   if (share) return share.access;
+  
+  const involved = db
+    .prepare("SELECT 1 FROM requests WHERE portfolio_id = ? AND (assignee_id = ? OR from_user_id = ?)")
+    .get(portfolio.id, userId, userId);
+  if (involved) return "view";
+
   return null;
 }
 
@@ -24,9 +30,11 @@ function listVisibleIds(userId, role) {
     .prepare(
       `SELECT id FROM portfolios WHERE owner_id = ?
        UNION
-       SELECT portfolio_id AS id FROM portfolio_shares WHERE user_id = ?`
+       SELECT portfolio_id AS id FROM portfolio_shares WHERE user_id = ?
+       UNION
+       SELECT portfolio_id AS id FROM requests WHERE portfolio_id IS NOT NULL AND (assignee_id = ? OR from_user_id = ?)`
     )
-    .all(userId, userId)
+    .all(userId, userId, userId, userId)
     .map((r) => r.id);
 }
 
@@ -39,13 +47,26 @@ function hydrate(row, userId, role) {
     )
     .all(row.id);
   const owner = db.prepare("SELECT id, name, username FROM users WHERE id = ?").get(row.owner_id);
+  
+  const rawOverrides = JSON.parse(row.overrides_json || "{}");
+  const rawFilters = JSON.parse(row.filters_json || "{}");
+  let rows = rawOverrides.rows;
+  if (!rows) {
+    // legacy migration
+    rows = [{
+      id: "legacy",
+      filters: rawFilters,
+      discount: rawOverrides.discount,
+      addOns: rawOverrides.addOns
+    }];
+  }
+
   return {
     id: row.id,
     name: row.name,
     ownerId: row.owner_id,
     ownerName: owner ? owner.name : "(unknown)",
-    filters: JSON.parse(row.filters_json),
-    overrides: JSON.parse(row.overrides_json || "{}"),
+    rows,
     shares,
     access: canSeePortfolio(userId, role, row),
     createdAt: row.created_at,
@@ -71,14 +92,15 @@ router.get("/:id", (req, res) => {
 
 router.post("/", (req, res) => {
   if (req.user.role === "sales") return res.status(403).json({ error: "sales cannot create portfolios" });
-  const { name, filters, overrides } = req.body || {};
-  if (!name || !filters) return res.status(400).json({ error: "name and filters required" });
+  const { name } = req.body || {};
+  if (!name) return res.status(400).json({ error: "name required" });
   const t = Date.now();
+  const initRows = [{ id: Math.random().toString(36).slice(2), filters: {}, discount: null, addOns: {} }];
   const info = db
     .prepare(
       "INSERT INTO portfolios (name, owner_id, filters_json, overrides_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
     )
-    .run(name, req.user.id, JSON.stringify(filters), JSON.stringify(overrides || {}), t, t);
+    .run(name, req.user.id, "{}", JSON.stringify({ rows: initRows }), t, t);
   res.json({ id: info.lastInsertRowid });
 });
 
@@ -87,18 +109,18 @@ router.put("/:id", (req, res) => {
   const row = db.prepare("SELECT * FROM portfolios WHERE id = ?").get(id);
   const access = canSeePortfolio(req.user.id, req.user.role, row);
   if (access !== "edit") return res.status(403).json({ error: "no edit access" });
-  const { name, filters, overrides } = req.body || {};
+  const { name, rows } = req.body || {};
+  let overrides_json = undefined;
+  if (rows) overrides_json = JSON.stringify({ rows });
   db.prepare(
     `UPDATE portfolios SET
       name = COALESCE(?, name),
-      filters_json = COALESCE(?, filters_json),
       overrides_json = COALESCE(?, overrides_json),
       updated_at = ?
     WHERE id = ?`
   ).run(
     name ?? null,
-    filters ? JSON.stringify(filters) : null,
-    overrides ? JSON.stringify(overrides) : null,
+    overrides_json ?? null,
     Date.now(),
     id
   );

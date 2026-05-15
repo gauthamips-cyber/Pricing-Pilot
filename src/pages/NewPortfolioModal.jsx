@@ -1,39 +1,18 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api.js";
-import { loadDimensions } from "../data/cohorts.js";
-import { emptyFilters } from "../data/pricing.js";
-import MultiSelect from "../components/MultiSelect.jsx";
-
-const FIELDS = [
-  ["vertical", "Vertical", "vertical"],
-  ["structure", "Structure", "structure"],
-  ["location", "Location", "location"],
-  ["age", "Age (yrs)", "ageBucket"],
-  ["oem", "OEM", "oem"],
-  ["model", "Model", "model"],
-  ["fuel", "Fuel", "fuel"],
-  ["type", "Type", "type"],
-  ["ncb", "NCB (%)", "ncbBucket"],
-];
 
 export default function NewPortfolioModal({ onClose }) {
   const navigate = useNavigate();
-  const [dims, setDims] = useState(null);
-  const [filters, setFilters] = useState(emptyFilters());
   const [name, setName] = useState("Untitled Portfolio");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-
-  useEffect(() => {
-    loadDimensions().then(setDims).catch((e) => setError(e.message));
-  }, []);
 
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      const { id } = await api("/portfolios", { method: "POST", body: { name, filters, overrides: {} } });
+      const { id } = await api("/portfolios", { method: "POST", body: { name } });
       onClose && onClose();
       navigate(`/portfolios/${id}`);
     } catch (e) {
@@ -58,26 +37,9 @@ export default function NewPortfolioModal({ onClose }) {
           <button onClick={onClose} className="mono text-xs px-2 py-1 border border-stone-900">✕</button>
         </div>
 
-        {!dims ? (
-          <div className="mono text-xs text-stone-500">Loading dimensions…</div>
-        ) : (
-          <>
-            <div className="grid grid-cols-3 gap-4">
-              {FIELDS.map(([k, label, dimKey]) => (
-                <MultiSelect
-                  key={k}
-                  label={label}
-                  options={dims[dimKey] || []}
-                  value={filters[k]}
-                  onChange={(v) => setFilters((f) => ({ ...f, [k]: v }))}
-                />
-              ))}
-            </div>
-            <div className="mt-4 mono text-[10px] text-stone-500">
-              Tip: leave a dropdown on <strong>ALL</strong> to include every value. Defaults are <strong>ALL</strong> for every field.
-            </div>
-          </>
-        )}
+        <div className="mt-4 mono text-[10px] text-stone-500">
+          You will define your portfolio rows and combinations after creation.
+        </div>
 
         {error && <div className="mono text-xs text-red-700 mt-3">{error}</div>}
 
