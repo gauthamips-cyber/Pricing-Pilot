@@ -135,7 +135,7 @@ router.post("/:id/approve", (req, res) => {
   if (!allowed) return res.status(403).json({ error: "forbidden" });
   
   if (r.type === "portfolio-approval" && r.portfolio_id && r.proposed_overrides_json) {
-    db.prepare("UPDATE portfolios SET overrides_json = ?, updated_at = ? WHERE id = ?")
+    db.prepare("UPDATE portfolios SET overrides_json = ?, draft_json = NULL, updated_at = ? WHERE id = ?")
       .run(r.proposed_overrides_json, Date.now(), r.portfolio_id);
   }
   

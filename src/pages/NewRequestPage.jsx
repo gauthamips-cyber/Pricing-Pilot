@@ -32,13 +32,79 @@ export default function NewRequestPage() {
 
   useEffect(() => {
     loadDimensions().then(setDims);
-    api("/portfolios").then(setPortfolios);
+    api("/portfolios").then((ports) => {
+      setPortfolios(ports);
+      // Pre-populate if query parameter exists
+      const params = new URLSearchParams(window.location.search);
+      const pid = params.get("portfolioId");
+      if (pid) {
+        setPortfolioId(pid);
+        const port = ports.find((p) => String(p.id) === String(pid));
+        if (port) {
+          let targetRows = port.rows || [];
+          try {
+            const tunedStr = sessionStorage.getItem("sandbox_tuned_rows");
+            if (tunedStr) {
+              targetRows = JSON.parse(tunedStr);
+              sessionStorage.removeItem("sandbox_tuned_rows");
+            }
+          } catch (e) {}
+
+          const firstRow = targetRows[0];
+          if (firstRow) {
+            if (firstRow.discount != null) {
+              setExpectedDiscount(String(Math.round(firstRow.discount * 100)));
+            }
+            if (firstRow.filters) {
+              const newFilters = emptyFilters();
+              for (const k in firstRow.filters) {
+                if (firstRow.filters[k]) {
+                  newFilters[k] = [firstRow.filters[k]];
+                }
+              }
+              setFilters(newFilters);
+            }
+          }
+          setReason(`Adjusting pricing terms based on simulated changes in ${port.name} sandbox.`);
+        }
+      }
+    });
     api("/users").then((all) => {
       const eligible = all.filter((u) => u.role !== "sales");
       setUsers(eligible);
       if (eligible[0]) setAssigneeId(eligible[0].id);
     });
   }, []);
+
+  const handlePortfolioChange = (e) => {
+    const val = e.target.value;
+    setPortfolioId(val);
+    if (val) {
+      const port = portfolios.find((p) => String(p.id) === String(val));
+      if (port) {
+        const firstRow = port.rows?.[0];
+        if (firstRow) {
+          if (firstRow.discount != null) {
+            setExpectedDiscount(String(Math.round(firstRow.discount * 100)));
+          } else {
+            setExpectedDiscount("");
+          }
+          const newFilters = emptyFilters();
+          for (const k in firstRow.filters) {
+            if (firstRow.filters[k]) {
+              newFilters[k] = [firstRow.filters[k]];
+            }
+          }
+          setFilters(newFilters);
+        }
+        setReason(`Adjusting pricing terms based on simulated changes in ${port.name} sandbox.`);
+      }
+    } else {
+      setFilters(emptyFilters());
+      setExpectedDiscount("");
+      setReason("");
+    }
+  };
 
   const submit = async () => {
     setError(null);
@@ -76,15 +142,44 @@ export default function NewRequestPage() {
             <div className="mono text-xs text-stone-500">Loading dimensions…</div>
           ) : (
             <div className="grid grid-cols-3 gap-3">
-              {FIELDS.map(([k, label, dimKey]) => (
-                <MultiSelect
-                  key={k}
-                  label={label}
-                  options={dims[dimKey] || []}
-                  value={filters[k]}
-                  onChange={(v) => setFilters((f) => ({ ...f, [k]: v }))}
-                />
-              ))}
+              {FIELDS.map(([k, label, dimKey]) => {
+                let options = dims[dimKey] || [];
+                if (dimKey === "model" && filters.oem && filters.oem.length > 0) {
+                  const allowedModels = [];
+                  for (const oemVal of filters.oem) {
+                    const oemModelList = dims.oemModels?.[oemVal] || [];
+                    allowedModels.push(...oemModelList);
+                  }
+                  options = allowedModels;
+                }
+                return (
+                  <MultiSelect
+                    key={k}
+                    label={label}
+                    options={options}
+                    value={filters[k]}
+                    onChange={(v) => {
+                      const newFilters = { ...filters, [k]: v };
+                      
+                      // Auto-clear invalid model selections if OEM selection changes
+                      if (dimKey === "oem") {
+                        const currentModels = filters.model || [];
+                        if (currentModels.length > 0 && v.length > 0) {
+                          const validModels = new Set();
+                          for (const oemVal of v) {
+                            const oemModelList = dims.oemModels?.[oemVal] || [];
+                            oemModelList.forEach((m) => validModels.add(m));
+                          }
+                          const filteredModels = currentModels.filter((m) => validModels.has(m));
+                          newFilters.model = filteredModels;
+                        }
+                      }
+                      
+                      setFilters(newFilters);
+                    }}
+                  />
+                );
+              })}
             </div>
           )}
         </div>
@@ -92,7 +187,7 @@ export default function NewRequestPage() {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <div className="mono text-[10px] uppercase tracking-[0.15em] text-stone-500 mb-1">Reference Portfolio (optional)</div>
-            <select className="w-full border border-stone-900 px-2 py-1.5 mono text-xs" value={portfolioId} onChange={(e) => setPortfolioId(e.target.value)}>
+            <select className="w-full border border-stone-900 px-2 py-1.5 mono text-xs" value={portfolioId} onChange={handlePortfolioChange}>
               <option value="">— ad-hoc cohort —</option>
               {portfolios.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>

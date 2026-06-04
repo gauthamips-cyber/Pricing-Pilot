@@ -21,6 +21,11 @@ try {
   db.exec("ALTER TABLE requests ADD COLUMN proposed_overrides_json TEXT;");
 } catch(e) {}
 
+try {
+  db.exec("ALTER TABLE portfolios ADD COLUMN draft_json TEXT;");
+} catch(e) {}
+
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

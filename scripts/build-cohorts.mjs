@@ -62,6 +62,15 @@ const sheet = wb.Sheets[wb.SheetNames[0]];
 const rows = XLSX.utils.sheet_to_json(sheet, { defval: null });
 console.log(`[build-cohorts] ${rows.length} raw rows`);
 
+const LOCATION_MAP = {
+  "assam": "Guwahati",
+  "chattisgarh": "Raipur",
+  "haryana": "NCR",
+  "jharkhand": "Ranchi",
+  "kerala": "Trivandrum",
+  "punjab": "Amritsar"
+};
+
 const cohorts = rows.map((r, i) => {
   const o = {};
   for (const [src, dst] of Object.entries(HEADER_MAP)) {
@@ -69,7 +78,14 @@ const cohorts = rows.map((r, i) => {
     if (v == null || v === "") {
       o[dst] = STRING_KEYS.has(dst) ? "" : 0;
     } else if (STRING_KEYS.has(dst)) {
-      o[dst] = String(v).trim();
+      let val = String(v).trim();
+      if (dst === "location") {
+        const norm = val.toLowerCase();
+        if (LOCATION_MAP[norm]) {
+          val = LOCATION_MAP[norm];
+        }
+      }
+      o[dst] = val;
     } else {
       const n = typeof v === "number" ? v : parseFloat(v);
       o[dst] = Number.isFinite(n) ? n : 0;
@@ -96,6 +112,25 @@ for (const k of dimKeys) {
     if (Number.isFinite(an) && Number.isFinite(bn)) return an - bn;
     return String(a).localeCompare(String(b));
   });
+}
+
+// Build mapping of OEM to Models
+const oemModels = {};
+for (const c of cohorts) {
+  if (c.oem && c.model) {
+    const oemVal = c.oem.trim();
+    const modelVal = c.model.trim();
+    if (oemVal && modelVal) {
+      if (!oemModels[oemVal]) {
+        oemModels[oemVal] = new Set();
+      }
+      oemModels[oemVal].add(modelVal);
+    }
+  }
+}
+dims.oemModels = {};
+for (const [oem, modelsSet] of Object.entries(oemModels)) {
+  dims.oemModels[oem] = Array.from(modelsSet).sort((a, b) => String(a).localeCompare(String(b)));
 }
 
 writeFileSync(OUT_DIMS, JSON.stringify(dims, null, 2));

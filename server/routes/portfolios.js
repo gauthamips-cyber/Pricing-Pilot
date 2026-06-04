@@ -50,6 +50,7 @@ function hydrate(row, userId, role) {
   
   const rawOverrides = JSON.parse(row.overrides_json || "{}");
   const rawFilters = JSON.parse(row.filters_json || "{}");
+  const rawDraft = row.draft_json ? JSON.parse(row.draft_json) : null;
   let rows = rawOverrides.rows;
   if (!rows) {
     // legacy migration
@@ -67,6 +68,7 @@ function hydrate(row, userId, role) {
     ownerId: row.owner_id,
     ownerName: owner ? owner.name : "(unknown)",
     rows,
+    draftRows: rawDraft ? rawDraft.rows : null,
     shares,
     access: canSeePortfolio(userId, role, row),
     createdAt: row.created_at,
@@ -91,7 +93,6 @@ router.get("/:id", (req, res) => {
 });
 
 router.post("/", (req, res) => {
-  if (req.user.role === "sales") return res.status(403).json({ error: "sales cannot create portfolios" });
   const { name } = req.body || {};
   if (!name) return res.status(400).json({ error: "name required" });
   const t = Date.now();
@@ -109,21 +110,40 @@ router.put("/:id", (req, res) => {
   const row = db.prepare("SELECT * FROM portfolios WHERE id = ?").get(id);
   const access = canSeePortfolio(req.user.id, req.user.role, row);
   if (access !== "edit") return res.status(403).json({ error: "no edit access" });
-  const { name, rows } = req.body || {};
-  let overrides_json = undefined;
-  if (rows) overrides_json = JSON.stringify({ rows });
-  db.prepare(
-    `UPDATE portfolios SET
-      name = COALESCE(?, name),
-      overrides_json = COALESCE(?, overrides_json),
-      updated_at = ?
-    WHERE id = ?`
-  ).run(
-    name ?? null,
-    overrides_json ?? null,
-    Date.now(),
-    id
-  );
+  
+  const { name, rows, draftRows } = req.body || {};
+  
+  if (rows) {
+    if (req.user.role === "sales") {
+      return res.status(403).json({ error: "Sales role cannot save revisions to portfolios. Please use sandbox mode to simulate and raise a request." });
+    }
+    const overrides_json = JSON.stringify({ rows });
+    db.prepare(
+      `UPDATE portfolios SET
+        name = COALESCE(?, name),
+        overrides_json = ?,
+        draft_json = NULL,
+        updated_at = ?
+      WHERE id = ?`
+    ).run(name ?? null, overrides_json, Date.now(), id);
+  } else if (draftRows !== undefined) {
+    const draft_json = draftRows ? JSON.stringify({ rows: draftRows }) : null;
+    db.prepare(
+      `UPDATE portfolios SET
+        name = COALESCE(?, name),
+        draft_json = ?,
+        updated_at = ?
+      WHERE id = ?`
+    ).run(name ?? null, draft_json, Date.now(), id);
+  } else if (name) {
+    db.prepare(
+      `UPDATE portfolios SET
+        name = ?,
+        updated_at = ?
+      WHERE id = ?`
+    ).run(name, Date.now(), id);
+  }
+  
   res.json({ ok: true });
 });
 
